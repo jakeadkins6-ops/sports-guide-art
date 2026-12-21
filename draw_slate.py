@@ -3,19 +3,19 @@
 
 Usage: python3 draw_slate.py data.json slate.png
 
-The widget lays this see-through picture behind its grid of 2 columns x 7 rows and
-draws rankings, times, channels, icons and scores on top. The sizes below are the same
-numbers as in the widget's widget.js ("SLATE"): change both or neither.
+The widget lays this see-through picture behind its grid of 2 columns and up to 7 rows and
+draws rankings, times, channels, icons and scores on top. Each game has its 2 logos at the
+sides of its cell. With fewer games the rows are taller and the logos larger. The sizes
+below are the same numbers as in the widget's widget.js ("SLATE"): change both or neither.
 """
 import io, json, re, sys, time, urllib.request
 from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
 SCALE = 3                       # pixels per point
-W, H, ROWS, MOST = 302, 286, 7, 14
-COL2, PAD_Y = 159.5, 1          # where column 2 starts, the space over a cell
-LOGO, GAP, STAR, SEP = 20, 4, 18, 16
-RANK = {0: 0, 1: 10, 2: 19}     # width of a ranking by its number of digits
+W, H, MOST, LEAST_ROWS = 302, 286, 14, 4
+COL, COL2, PAD_Y = 142.5, 159.5, 1   # a cell's width, where column 2 starts, the space over a cell
+RANK_H = 14                     # the height of a ranking, under its logo
 ESPN = re.compile(r"^([a-z]+)/([a-z0-9.-]+)/(\d+)/(\d+)/(\d+)$")
 SIDES = re.compile(r"^(.*?)\s+(at|vs\.?|@)\s+(.*)$", re.I)
 
@@ -84,20 +84,15 @@ def ranked(name):
     return len(m.group(1)) if m else 0
 
 
-def spots(g):
-    """The x of both logos in a cell, or None if the widget writes the names."""
+def sides(g):
+    """The teams of a game that has logos, or None if the widget writes the names."""
     e, m = ESPN.match(str(g.get("espn", "")).strip()), SIDES.match(g["game"].strip()[:40])
     if not e or not m:
         return None
     ra, rb = ranked(m.group(1)), ranked(m.group(3))
     if max(ra, rb) > 2:
         return None
-    x = STAR + GAP if g.get("mine") is True else 0
-    x += RANK[ra] + GAP if ra else 0
-    a = x
-    x += LOGO + GAP + SEP + GAP
-    x += RANK[rb] + GAP if rb else 0
-    return e.groups(), a, x, m.group(1), m.group(3)
+    return e.groups(), bool(ra or rb), m.group(1), m.group(3)
 
 
 def main(src, out):
@@ -105,19 +100,22 @@ def main(src, out):
     games = [g for g in data["games"] if str(g.get("game", "")).strip()][:30]
     games = sorted(games, key=start)[:MOST]
     slate = Image.new("RGBA", (W * SCALE, H * SCALE), (0, 0, 0, 0))
-    draw, font, drawn = ImageDraw.Draw(slate), ImageFont.load_default(8 * SCALE), 0
+    draw, font, drawn = ImageDraw.Draw(slate), ImageFont.load_default(11 * SCALE), 0
+    row = H / max(LEAST_ROWS, (len(games) + 1) // 2)
     for i, g in enumerate(games):
-        s = spots(g)
+        s = sides(g)
         if not s:
             print(f"names only: {g['game']}")
             continue
-        (sport, league, _, ta, tb), xa, xb, na, nb = s
-        x0, y0 = (COL2 if i % 2 else 0), (i // 2) * H / ROWS + PAD_Y
-        for team, x, name in ((ta, xa, na), (tb, xb, nb)):
-            cx, cy = (x0 + x + LOGO / 2) * SCALE, (y0 + LOGO / 2) * SCALE
+        (sport, league, _, ta, tb), has_rank, na, nb = s
+        size = min(30, int(row - 2 - RANK_H)) if has_rank else min(32, int(row - 12))
+        x0, y0 = (COL2 if i % 2 else 0), (i // 2) * row + PAD_Y
+        y = y0 + (row - 2) / 2 - (RANK_H / 2 if has_rank else 0)
+        for team, x, name in ((ta, x0 + size / 2, na), (tb, x0 + COL - size / 2, nb)):
+            cx, cy = x * SCALE, y * SCALE
             im = logo(sport, league, team)
             if im:
-                k = LOGO * SCALE / max(im.size)
+                k = size * SCALE / max(im.size)
                 im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
                 slate.alpha_composite(im, (max(0, round(cx - im.width / 2)), max(0, round(cy - im.height / 2))))
                 drawn += 1
