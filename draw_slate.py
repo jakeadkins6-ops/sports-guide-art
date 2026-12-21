@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Draw slate.png: the team logos for the large size of the Sports Guide widget.
+"""Draw the team logos for the large size of the Sports Guide widget, as a set of pictures.
 
 Usage: python3 draw_slate.py data.json slate.png
 
-The widget lays this see-through picture behind its grid of 2 columns and up to 7 rows and
+slate.png has the day's first 14 games by start time. slate-1.png leaves out the first
+game, slate-2.png the first two, and so on, each with up to 14 games. As games end, the
+widget moves on to the next picture. Pictures of an earlier, longer day are deleted.
+
+The widget lays one see-through picture behind its grid of 2 columns and up to 7 rows and
 draws rankings, times, channels, icons and scores on top. Each game has its 2 logos at the
 sides of its cell. With fewer games the rows are taller and the logos larger. The sizes
 below are the same numbers as in the widget's widget.js ("SLATE"): change both or neither.
 """
-import io, json, re, sys, time, urllib.request
+import glob, io, json, os, re, sys, time, urllib.request
+from functools import lru_cache
 from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
@@ -46,6 +51,7 @@ def too_dark(im):
     return not px or dark / len(px) > 0.6
 
 
+@lru_cache(maxsize=None)
 def logo(sport, league, team):
     urls = {}
     try:
@@ -95,17 +101,14 @@ def sides(g):
     return e.groups(), bool(ra or rb), m.group(1), m.group(3)
 
 
-def main(src, out):
-    data = json.load(open(src, encoding="utf-8"))
-    games = [g for g in data["games"] if str(g.get("game", "")).strip()][:30]
-    games = sorted(games, key=start)[:MOST]
+def draw(games):
+    """One picture of up to 14 games, and how many logos it has."""
     slate = Image.new("RGBA", (W * SCALE, H * SCALE), (0, 0, 0, 0))
-    draw, font, drawn = ImageDraw.Draw(slate), ImageFont.load_default(11 * SCALE), 0
+    pen, font, drawn = ImageDraw.Draw(slate), ImageFont.load_default(11 * SCALE), 0
     row = H / max(LEAST_ROWS, (len(games) + 1) // 2)
     for i, g in enumerate(games):
         s = sides(g)
         if not s:
-            print(f"names only: {g['game']}")
             continue
         (sport, league, _, ta, tb), has_rank, na, nb = s
         size = min(30, int(row - 2 - RANK_H)) if has_rank else min(32, int(row - 12))
@@ -120,9 +123,28 @@ def main(src, out):
                 slate.alpha_composite(im, (max(0, round(cx - im.width / 2)), max(0, round(cy - im.height / 2))))
                 drawn += 1
             else:   # no logo: 3 letters of the name in its place
-                draw.text((cx, cy), re.sub(r"^#\d+\s|[^A-Za-z ]", "", name)[:3].upper(), font=font, fill="white", anchor="mm")
-    slate.save(out)
-    print(f"slate for {data.get('date')}: {len(games)} games, {drawn} logos, {out}")
+                pen.text((cx, cy), re.sub(r"^#\d+\s|[^A-Za-z ]", "", name)[:3].upper(), font=font, fill="white", anchor="mm")
+    return slate, drawn
+
+
+def main(src, out):
+    data = json.load(open(src, encoding="utf-8"))
+    games = [g for g in data["games"] if str(g.get("game", "")).strip()][:30]
+    games = sorted(games, key=start)
+    for g in games:
+        if not sides(g):
+            print(f"names only: {g['game']}")
+    stem = os.path.splitext(out)[0]
+    for old in glob.glob(glob.escape(stem) + "-*.png"):
+        if re.fullmatch(r"-\d+\.png", old[len(stem):]):
+            os.remove(old)
+    logos = 0
+    for k in range(max(1, len(games))):
+        slate, drawn = draw(games[k:k + MOST])
+        # 256 colors look the same at this size, and keep the repository small
+        slate.quantize(256, method=Image.Quantize.FASTOCTREE).save(f"{stem}-{k}.png" if k else out, optimize=True)
+        logos = logos or drawn
+    print(f"slate for {data.get('date')}: {len(games)} games, {max(1, len(games))} pictures, {logos} logos in the first")
 
 
 if __name__ == "__main__":
