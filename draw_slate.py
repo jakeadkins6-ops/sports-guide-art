@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 SCALE = 3                       # pixels per point
 W, H, MOST, LEAST_ROWS = 302, 286, 14, 4
 COL, COL2, PAD_Y = 142.5, 159.5, 1   # a cell's width, where column 2 starts, the space over a cell
-RANK_H = 14                     # the height of a ranking, under its logo
+RANK_H = 14                     # the height of a ranking, over its logo
 ESPN = re.compile(r"^([a-z]+)/([a-z0-9.-]+)/(\d+)/(\d+)/(\d+)$")
 SIDES = re.compile(r"^(.*?)\s+(at|vs\.?|@)\s+(.*)$", re.I)
 
@@ -113,7 +113,7 @@ def draw(games):
         (sport, league, _, ta, tb), has_rank, na, nb = s
         size = min(30, int(row - 2 - RANK_H)) if has_rank else min(32, int(row - 12))
         x0, y0 = (COL2 if i % 2 else 0), (i // 2) * row + PAD_Y
-        y = y0 + (row - 2) / 2 - (RANK_H / 2 if has_rank else 0)
+        y = y0 + (row - 2) / 2 + (RANK_H / 2 if has_rank else 0)   # the ranking stands over the logo
         for team, x, name in ((ta, x0 + size / 2, na), (tb, x0 + COL - size / 2, nb)):
             cx, cy = x * SCALE, y * SCALE
             im = logo(sport, league, team)
