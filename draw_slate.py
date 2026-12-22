@@ -21,6 +21,9 @@ SCALE = 3                       # pixels per point
 W, H, MOST, LEAST_ROWS = 302, 286, 14, 4
 COL, COL2, PAD_Y = 142.5, 159.5, 1   # a cell's width, where column 2 starts, the space over a cell
 RANK_H = 14                     # the height of a ranking, over its logo
+NAME_H = 13                     # the height of the short name, under its logo
+MID_W = 70                      # the least width of the time and channel between 2 logos
+NAME_PAD = 3                    # room at each side of a logo, so that its name is wider than it
 ESPN = re.compile(r"^([a-z]+)/([a-z0-9.-]+)/(\d+)/(\d+)/(\d+)$")
 SIDES = re.compile(r"^(.*?)\s+(at|vs\.?|@)\s+(.*)$", re.I)
 
@@ -111,10 +114,12 @@ def draw(games):
         if not s:
             continue
         (sport, league, _, ta, tb), has_rank, na, nb = s
-        size = min(30, int(row - 2 - RANK_H)) if has_rank else min(32, int(row - 12))
+        size = min(30, int(row - 2 - RANK_H - NAME_H)) if has_rank else min(32, int(row - 12 - NAME_H))
+        size = min(size, int((COL - 4 * NAME_PAD - 6 - MID_W) / 2))   # the time and channel keep their room between the logos
         x0, y0 = (COL2 if i % 2 else 0), (i // 2) * row + PAD_Y
-        y = y0 + (row - 2) / 2 + (RANK_H / 2 if has_rank else 0)   # the ranking stands over the logo
-        for team, x, name in ((ta, x0 + size / 2, na), (tb, x0 + COL - size / 2, nb)):
+        # the ranking stands over the logo, the short name under it
+        y = y0 + (row - 2) / 2 + (RANK_H / 2 if has_rank else 0) - NAME_H / 2
+        for team, x, name in ((ta, x0 + NAME_PAD + size / 2, na), (tb, x0 + COL - NAME_PAD - size / 2, nb)):
             cx, cy = x * SCALE, y * SCALE
             im = logo(sport, league, team)
             if im:
