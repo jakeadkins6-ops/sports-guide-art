@@ -23,6 +23,16 @@ COL, COL2, PAD_Y = 142.5, 159.5, 1   # a cell's width, where column 2 starts, th
 RANK_H = 14                     # the height of a ranking, over its logo
 ESPN = re.compile(r"^([a-z]+)/([a-z0-9.-]+)/(\d+)/(\d+)/(\d+)$")
 SIDES = re.compile(r"^(.*?)\s+(at|vs\.?|@)\s+(.*)$", re.I)
+# National teams, by the 3-letter codes of ESPN's country flags: a game of 2 of them that ESPN does
+# not list (the World Juniors, say) gets their flags. The same list is in the widget's widget.js ("FLAGS").
+FLAGS = {"usa": "usa", "united states": "usa", "canada": "can", "mexico": "mex", "slovakia": "svk", "czechia": "cze",
+    "czech republic": "cze", "sweden": "swe", "finland": "fin", "latvia": "lat", "germany": "ger", "switzerland": "sui",
+    "denmark": "den", "norway": "nor", "austria": "aut", "kazakhstan": "kaz", "russia": "rus", "slovenia": "slo",
+    "france": "fra", "italy": "ita", "japan": "jpn", "england": "eng", "scotland": "sco", "wales": "wal",
+    "ireland": "irl", "spain": "esp", "portugal": "por", "netherlands": "ned", "belgium": "bel", "brazil": "bra",
+    "argentina": "arg", "australia": "aus", "new zealand": "nzl", "south africa": "rsa", "south korea": "kor",
+    "china": "chn", "poland": "pol", "hungary": "hun", "croatia": "cro", "great britain": "gbr", "colombia": "col",
+    "uruguay": "uru", "chile": "chi", "nigeria": "nga", "morocco": "mar", "egypt": "egy", "ukraine": "ukr"}
 
 
 def get(url, tries=3):
@@ -52,7 +62,22 @@ def too_dark(im):
 
 
 @lru_cache(maxsize=None)
+def flag(code):
+    try:
+        return picture(f"https://a.espncdn.com/i/teamlogos/countries/500/{code}.png")
+    except Exception as e:
+        print(f"note: no flag for {code}: {e}")
+        return None
+
+
+def country(name):
+    return FLAGS.get(re.sub(r"^#\d+\s+", "", name.strip()).lower())
+
+
+@lru_cache(maxsize=None)
 def logo(sport, league, team):
+    if sport == "flag":
+        return flag(team)
     urls = {}
     try:
         t = json.loads(get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/teams/{team}"))["team"]
@@ -93,6 +118,8 @@ def ranked(name):
 def sides(g):
     """The teams of a game that has logos, or None if the widget writes the names."""
     e, m = ESPN.match(str(g.get("espn", "")).strip()), SIDES.match(g["game"].strip()[:40])
+    if m and not str(g.get("espn", "")).strip() and country(m.group(1)) and country(m.group(3)):
+        e = re.match(r"(.*)/(.*)/(.*)/(.*)/(.*)", f"flag/-/0/{country(m.group(1))}/{country(m.group(3))}")
     if not e or not m:
         return None
     ra, rb = ranked(m.group(1)), ranked(m.group(3))
